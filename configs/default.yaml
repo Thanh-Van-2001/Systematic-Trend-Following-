@@ -1,0 +1,106 @@
+# AdaptiveTrend: Default Configuration
+# All values from paper Sections 3-4.
+
+# ---------------------------------------------------------------------------
+# Data Splits (Section 3.2)
+# ---------------------------------------------------------------------------
+data:
+  stage1_design: "2021-01 to 2022-12"     # hyperparameter selection only
+  stage2_backtest: "2023-01 to 2024-06"    # out-of-sample, frozen params
+  stage3_live: "2024-07 to 2026-02"        # real capital, no changes
+  frequency: "6h"                          # 6-hour epochs
+  n_symbols: 82                            # perpetual futures average
+  exchange: "binance_futures"
+  taker_fee: 0.0005                        # 0.05% per side
+
+# ---------------------------------------------------------------------------
+# GMM Regime Detection (Section 3.3)
+# ---------------------------------------------------------------------------
+regime:
+  n_components: 3                          # K=3 (Bull, Neutral, Bear)
+  covariance_type: "full"
+  features:                                # 8-dimensional feature vector (Eq. 1)
+    - "return_1d"                          # r^(1)_t
+    - "return_5d"                          # r^(5)_t
+    - "return_10d"                         # r^(10)_t
+    - "vol_20d"                            # sigma^(20)_t
+    - "vol_60d"                            # sigma^(60)_t
+    - "atr_14d"                            # ATR^(14)_t normalized
+    - "skew_30d"                           # Skew^(30)_t
+    - "kurt_30d"                           # Kurt^(30)_t
+  rolling_window: 1008                     # 252 days x 4 epochs/day
+  zscore_window: 120                       # rolling z-score standardization
+  reestimate_every: 28                     # weekly (28 epochs = 7 days x 4)
+  feature_importance:                      # permutation-based BIC degradation
+    volatility_pct: 51.4
+    higher_moment_pct: 36.9
+    return_pct: 11.7
+
+# ---------------------------------------------------------------------------
+# Trend Signal (Section 3.4)
+# ---------------------------------------------------------------------------
+signal:
+  noise_filter_tau: 0.002                  # tau = 0.2% noise threshold
+  lookback_anchors:                        # n_k per regime (Eq. 4)
+    bear: 16
+    neutral: 12
+    bull: 8
+  lookback_grid: [6, 8, 10, 12, 14, 16, 20]  # Stage 1 grid search
+
+# ---------------------------------------------------------------------------
+# Stop-Loss (Section 3.5)
+# ---------------------------------------------------------------------------
+stop_loss:
+  atr_window: 14
+  alpha_anchors:                           # alpha_k per regime (Eq. 5)
+    bear: 2.5
+    neutral: 2.0
+    bull: 1.5
+
+# ---------------------------------------------------------------------------
+# Portfolio Construction (Section 3.6)
+# ---------------------------------------------------------------------------
+portfolio:
+  sharpe_window: 120                       # 30 days x 4 epochs/day = 120 epochs
+  base_long_weight: 0.70                   # w_long base (Eq. 6)
+  base_short_weight: 0.30                  # w_short base (Eq. 6)
+  bear_adjustment: 0.20                    # allocation shift in Bear
+  position_cap: 0.06                       # 6% per-position cap
+  max_gross_leverage: 2.0                  # <= 2x gross
+
+# ---------------------------------------------------------------------------
+# Evaluation Metrics (Section 4.3)
+# ---------------------------------------------------------------------------
+evaluation:
+  risk_free_rate: 0.0                      # rf = 0
+  bootstrap_block_size: 10                 # block bootstrap
+  bootstrap_replications: 5000
+  annualization_factor: 1460               # 365 days x 4 epochs/day
+
+# ---------------------------------------------------------------------------
+# Paper Results
+# ---------------------------------------------------------------------------
+paper_results:
+  stage2_backtest:                          # Table 1
+    adaptive_trend:
+      cagr: 0.368
+      sharpe: 2.41
+      sortino: 4.12
+      calmar: 3.06
+      max_dd: -0.120
+      win_rate: 0.415
+  stage3_live:                             # Table 2
+    sharpe: 1.46
+    sharpe_ci: [0.08, 2.92]
+    p_sr_positive: 0.98
+    cagr: 0.2159
+    ann_vol: 0.1408
+    sortino: 2.48
+    max_dd: -0.1042
+    calmar: 2.07
+    win_rate: 0.403
+    win_loss_ratio: 1.74
+    profit_factor: 1.18
+    breakeven_fee: 0.0040
+    n_trades: 1887
+    n_days: 584
